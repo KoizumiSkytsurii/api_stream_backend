@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 流式对话</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f1117;
+      color: #e4e4e7;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      margin-bottom: 1.5rem;
+      color: #a1a1aa;
+    }
+
+    #chat {
+      width: 100%;
+      max-width: 640px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      margin-bottom: 1rem;
+      overflow-y: auto;
+    }
+
+    .bubble {
+      padding: 0.75rem 1rem;
+      border-radius: 12px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .user { align-self: flex-end; background: #2563eb; color: #fff; max-width: 80%; }
+    .assistant { align-self: flex-start; background: #1e1e2e; border: 1px solid #27272a; max-width: 100%; }
+
+    #input-row {
+      width: 100%;
+      max-width: 640px;
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    #message {
+      flex: 1;
+      padding: 0.625rem 0.875rem;
+      border: 1px solid #3f3f46;
+      border-radius: 8px;
+      background: #18181b;
+      color: #e4e4e7;
+      font-size: 0.9375rem;
+      outline: none;
+    }
+
+    #message:focus { border-color: #2563eb; }
+
+    button {
+      padding: 0.625rem 1.25rem;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #fff;
+      font-size: 0.9375rem;
+      cursor: pointer;
+    }
+
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <h1>AI 流式对话</h1>
+  <div id="chat"></div>
+
+  <div id="input-row">
+    <input id="message" type="text" placeholder="输入消息，按 Enter 发送" autofocus>
+    <button id="send">发送</button>
+  </div>
+
+  <script>
+    const API_URL = "http://127.0.0.1:8000/api/chat";
+    const chatEl = document.getElementById("chat");
+    const inputEl = document.getElementById("message");
+    const sendBtn = document.getElementById("send");
+
+    function appendBubble(role, text) {
+      const el = document.createElement("div");
+      el.className = `bubble ${role}`;
+      el.textContent = text;
+      chatEl.appendChild(el);
+      chatEl.scrollTop = chatEl.scrollHeight;
+      return el;
+    }
+
+    async function sendMessage() {
+      const text = inputEl.value.trim();
+      if (!text) return;
+
+      inputEl.value = "";
+      sendBtn.disabled = true;
+      appendBubble("user", text);
+
+      const replyEl = appendBubble("assistant", "");
+
+      try {
+        const response = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text }),
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          replyEl.textContent += decoder.decode(value, { stream: true });
+          chatEl.scrollTop = chatEl.scrollHeight;
+        }
+      } catch (err) {
+        replyEl.textContent = `请求失败：${err.message}`;
+      } finally {
+        sendBtn.disabled = false;
+        inputEl.focus();
+      }
+    }
+
+    sendBtn.addEventListener("click", sendMessage);
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !sendBtn.disabled) sendMessage();
+    });
+  </script>
+</body>
+</html>
